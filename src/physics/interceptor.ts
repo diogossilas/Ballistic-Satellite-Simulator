@@ -14,6 +14,7 @@ import {
   TelemetryPoint,
 } from '../types/physics';
 import { CONSTANTS } from './constants';
+import { sanitizeInterceptorPoint, appendBoundedRingBuffer } from './systemSafety';
 
 /**
  * Cria a bateria padrão de defesa posicionada no território da República Territorial
@@ -207,6 +208,8 @@ export function stepInterceptor(
     distanceToTarget: newDistance,
   };
 
+  const safeUpdatedPoint = sanitizeInterceptorPoint(updatedPoint);
+
   // Se a nova distância cruzou o limiar de destruição
   if (newDistance <= state.battery.missDistanceM) {
     return {
@@ -215,8 +218,8 @@ export function stepInterceptor(
       interceptTime: simTime,
       missDistance: newDistance,
       killConfirmed: true,
-      currentPoint: updatedPoint,
-      history: [...state.history, updatedPoint],
+      currentPoint: safeUpdatedPoint,
+      history: appendBoundedRingBuffer(state.history, safeUpdatedPoint, 1000),
       targetInterceptPoint: { x: newX, y: newY, z: newZ },
     };
   }
@@ -224,8 +227,8 @@ export function stepInterceptor(
   return {
     ...state,
     status: 'tracking',
-    currentPoint: updatedPoint,
-    history: [...state.history, updatedPoint],
+    currentPoint: safeUpdatedPoint,
+    history: appendBoundedRingBuffer(state.history, safeUpdatedPoint, 1000),
     targetInterceptPoint: { x: predictedTargetX, y: predictedTargetY, z: predictedTargetZ },
   };
 }

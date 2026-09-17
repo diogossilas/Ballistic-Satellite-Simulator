@@ -112,15 +112,35 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
     setPan({ x: 0, y: 0 });
   }, []);
 
-  // Handler de Zoom por roda do mouse
+  // Handler de Zoom por roda do mouse com foco no cursor
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.15 : 0.85;
-    setZoom((prev) => Math.min(15.0, Math.max(0.2, prev * factor)));
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      setZoom((prev) => Math.min(15.0, Math.max(0.2, prev * factor)));
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+
+    setZoom((prevZoom) => {
+      const newZoom = Math.min(15.0, Math.max(0.2, prevZoom * factor));
+      const ratio = newZoom / prevZoom;
+      setPan((prevPan) => ({
+        x: mouseX - (mouseX - prevPan.x) * ratio,
+        y: mouseY - (mouseY - prevPan.y) * ratio,
+      }));
+      return newZoom;
+    });
   };
 
   // Handlers de Drag / Pan
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (autoFollow) {
+      onToggleAutoFollow();
+    }
     setIsDragging(true);
     setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
   };
@@ -190,12 +210,46 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
       if (trajMaxX > 0) maxRange = Math.max(maxRange, trajMaxX * 1.15);
     }
 
+    // Posição de Pan efetiva (sem disparar re-renders do React no loop de animação)
+    let currentPanX = pan.x;
+    let currentPanY = pan.y;
+
+    if (autoFollow && currentTelemetry && currentTelemetry.phase !== 'destruido') {
+      if (viewMode === 'view25d') {
+        const mapLengthM = Math.max(projectile.targetRangeKm * 1000 * 1.35, 8500000);
+        const view25dMaxAlt = Math.max(650000, maxAlt * 1.35);
+        const groundScaleX = ((width * 0.84) / mapLengthM) * zoom;
+        const altScaleY = ((height * 0.65) / view25dMaxAlt) * zoom;
+        const angleRad = (16 * Math.PI) / 180;
+        const cosA = Math.cos(angleRad);
+        const sinA = Math.sin(angleRad);
+        const tilt = 0.35;
+
+        const pX = (currentTelemetry.x * cosA - currentTelemetry.lateralDeviation * sinA) * groundScaleX;
+        const pY = (currentTelemetry.x * sinA + currentTelemetry.lateralDeviation * cosA) * groundScaleX * tilt - currentTelemetry.y * altScaleY;
+
+        currentPanX = width / 2 - (width * 0.08 + pX);
+        currentPanY = height / 2 - (height * 0.81 + pY);
+      } else if (viewMode === 'orbital') {
+        const planetRadiusPx = Math.min(width, height) * 0.85 * zoom;
+        const R = environment.planetRadius;
+        const scale = planetRadiusPx / R;
+        const theta = -Math.PI / 2 + currentTelemetry.x / R;
+        const rPx = (R + currentTelemetry.y) * scale;
+        const px = (width / 2) + rPx * Math.cos(theta);
+        const py = (height * 0.95) + rPx * Math.sin(theta);
+
+        currentPanX = width / 2 - px;
+        currentPanY = height / 2 - py;
+      }
+    }
+
     // =========================================================================
     // MODO 4: VISÃO 2.5D TÁTICA AMPLIADA COM RELEVO E PLANO CARTESIANO ESPACIAL
     // =========================================================================
     if (viewMode === 'view25d') {
-      const originX = width * 0.08 + pan.x;
-      const groundY = height * 0.81 + pan.y;
+      const originX = width * 0.08 + currentPanX;
+      const groundY = height * 0.81 + currentPanY;
 
       // Espaço Terrestre Ampliado (Alcance X até 8.500+ km e Profundidade Z de 1.600 km)
       const mapLengthM = Math.max(projectile.targetRangeKm * 1000 * 1.35, 8500000);
@@ -984,15 +1038,6 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
           currentTelemetry.lateralDeviation
         );
 
-        if (autoFollow) {
-          const desiredPanX = width / 2 - (pCur3D.x - pan.x);
-          const desiredPanY = height / 2 - (pCur3D.y - pan.y);
-          setPan((prev) => ({
-            x: prev.x + (desiredPanX - prev.x) * 0.1,
-            y: prev.y + (desiredPanY - prev.y) * 0.1,
-          }));
-        }
-
         // HASTE VERTICAL DE ALTITUDE
         ctx.beginPath();
         ctx.moveTo(pCurGround.x, pCurGround.y);
@@ -1410,15 +1455,6 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
         const px = cx + rPx * Math.cos(theta);
         const py = cy + rPx * Math.sin(theta);
 
-        if (autoFollow) {
-          const desiredPanX = width / 2 - (px - pan.x);
-          const desiredPanY = height / 2 - (py - pan.y);
-          setPan((prev) => ({
-            x: prev.x + (desiredPanX - prev.x) * 0.1,
-            y: prev.y + (desiredPanY - prev.y) * 0.1,
-          }));
-        }
-
         ctx.beginPath();
         ctx.arc(px, py, 5, 0, Math.PI * 2);
         ctx.fillStyle = '#ffffff';
@@ -1426,6 +1462,67 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
         ctx.strokeStyle = '#06b6d4';
         ctx.lineWidth = 2;
         ctx.stroke();
+      }
+
+      // 9. Explosão de Intercepção no Globo Orbital
+      if (interceptorState.status === 'intercepted' && interceptorState.targetInterceptPoint) {
+        const ipt = interceptorState.targetInterceptPoint;
+        const theta = -Math.PI / 2 + ipt.x / R;
+        const rPx = (R + ipt.y) * scale;
+        const px = cx + rPx * Math.cos(theta);
+        const py = cy + rPx * Math.sin(theta);
+
+        ctx.beginPath();
+        ctx.arc(px, py, 14, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.font = 'bold 10px monospace';
+        ctx.fillStyle = '#f87171';
+        ctx.textAlign = 'center';
+        ctx.fillText('💥 DESTRUÍDO NO CÉU', px, py - 18);
+      }
+
+      // 10. Constelação Thor e Varas de Deus no Globo Orbital
+      if (satelliteDefenseState) {
+        satelliteDefenseState.satellites.forEach((sat) => {
+          const theta = -Math.PI / 2 + sat.x / R;
+          const rPx = (R + sat.altitudeM) * scale;
+          const px = cx + rPx * Math.cos(theta);
+          const py = cy + rPx * Math.sin(theta);
+
+          ctx.beginPath();
+          ctx.arc(px, py, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#facc15';
+          ctx.fill();
+          ctx.strokeStyle = '#eab308';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        });
+
+        satelliteDefenseState.rods.forEach((rod) => {
+          const theta = -Math.PI / 2 + rod.x / R;
+          const rPx = (R + rod.y) * scale;
+          const px = cx + rPx * Math.cos(theta);
+          const py = cy + rPx * Math.sin(theta);
+
+          if (rod.status === 'impacted') {
+            ctx.beginPath();
+            ctx.arc(px, py, 10, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.9)';
+            ctx.fill();
+            ctx.strokeStyle = '#fca5a5';
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.arc(px, py, 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#f97316';
+            ctx.fill();
+          }
+        });
       }
     }
 
@@ -1624,6 +1721,77 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
         ctx.lineWidth = 2;
         ctx.stroke();
       }
+
+      // Explosão de Intercepção no Perfil 2D
+      if (interceptorState.status === 'intercepted' && interceptorState.targetInterceptPoint) {
+        const ipt = interceptorState.targetInterceptPoint;
+        const px = xToPx(ipt.x);
+        const py = yToPx(ipt.y);
+
+        for (let r = 1; r <= 3; r++) {
+          ctx.beginPath();
+          ctx.arc(px, py, r * 9, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(239, 68, 68, ${0.9 - r * 0.25})`;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        ctx.font = 'bold 10px monospace';
+        ctx.fillStyle = '#fca5a5';
+        ctx.textAlign = 'center';
+        ctx.fillText('💥 DESTRUÍDO NO CÉU', px, py - 18);
+      }
+
+      // Satélites Thor e Varas de Deus no Perfil 2D
+      if (satelliteDefenseState) {
+        satelliteDefenseState.satellites.forEach((sat) => {
+          const sx = xToPx(sat.x);
+          const sy = yToPx(sat.altitudeM);
+
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = '8px monospace';
+          ctx.fillStyle = '#fef08a';
+          ctx.textAlign = 'center';
+          ctx.fillText(sat.code, sx, sy - 8);
+        });
+
+        satelliteDefenseState.rods.forEach((rod) => {
+          const rx = xToPx(rod.x);
+          const ry = yToPx(rod.y);
+
+          if (rod.history.length > 1) {
+            ctx.beginPath();
+            rod.history.forEach((h, idx) => {
+              const hx = xToPx(h.x);
+              const hy = yToPx(h.y);
+              if (idx === 0) ctx.moveTo(hx, hy);
+              else ctx.lineTo(hx, hy);
+            });
+            ctx.strokeStyle = '#f97316';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          if (rod.status === 'impacted') {
+            ctx.beginPath();
+            ctx.arc(rx, groundY, 12, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.8)';
+            ctx.fill();
+            ctx.font = 'bold 9px monospace';
+            ctx.fillStyle = '#fca5a5';
+            ctx.textAlign = 'center';
+            ctx.fillText(`💥 IMPACTO: ${rod.targetName}`, rx, groundY - 16);
+          } else {
+            ctx.beginPath();
+            ctx.arc(rx, ry, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#f97316';
+            ctx.fill();
+          }
+        });
+      }
     }
 
     // ==========================================
@@ -1732,6 +1900,50 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
         ctx.fillStyle = '#06b6d4';
         ctx.fill();
       }
+
+      // Explosão de Intercepção no Radar
+      if (interceptorState.status === 'intercepted' && interceptorState.targetInterceptPoint) {
+        const ipt = interceptorState.targetInterceptPoint;
+        const px = centerX + (ipt.x - maxRange / 2) * scaleRadar;
+        const py = centerY + ipt.z * scaleRadar;
+
+        ctx.beginPath();
+        ctx.arc(px, py, 12, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.85)';
+        ctx.fill();
+        ctx.font = 'bold 9px monospace';
+        ctx.fillStyle = '#f87171';
+        ctx.textAlign = 'center';
+        ctx.fillText('💥 DESTRUÍDO', px, py - 14);
+      }
+
+      // Satélites Thor e Varas de Deus no Radar
+      if (satelliteDefenseState) {
+        satelliteDefenseState.satellites.forEach((sat) => {
+          const sx = centerX + (sat.x - maxRange / 2) * scaleRadar;
+          const sy = centerY + sat.z * scaleRadar;
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        satelliteDefenseState.rods.forEach((rod) => {
+          const rx = centerX + (rod.x - maxRange / 2) * scaleRadar;
+          const ry = centerY + rod.z * scaleRadar;
+          if (rod.status === 'impacted') {
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(rx, ry, 8, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.arc(rx, ry, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+      }
     }
 
     ctx.restore();
@@ -1753,7 +1965,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
   ]);
 
   return (
-    <div ref={containerRef} className="relative w-full h-[470px] md:h-[560px] rounded-xl overflow-hidden border border-[#27272a] bg-[#0a0a0c] shadow-2xl">
+    <div ref={containerRef} className="relative w-full h-[500px] md:h-[650px] lg:h-[720px] rounded-xl overflow-hidden border border-[#27272a] bg-[#0a0a0c] shadow-2xl mt-4 mb-4">
       {/* Canvas Element */}
       <canvas
         ref={canvasRef}

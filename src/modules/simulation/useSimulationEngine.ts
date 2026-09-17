@@ -25,6 +25,7 @@ import {
   runFullSimulation,
   StateVector,
 } from '../../physics/engine';
+import { validateTelemetryPoint, appendBoundedRingBuffer } from '../../physics/systemSafety';
 import {
   createDefaultInterceptorBattery,
   createInitialInterceptorState,
@@ -214,6 +215,7 @@ export function useSimulationEngine({
 
   // Disparo manual do míssil interceptor
   const manualLaunchInterceptor = useCallback(() => {
+    setIsRunning(true);
     setInterceptorState((prev) => {
       if (prev.status !== 'standby') return prev;
       const initialPoint: InterceptorPoint = {
@@ -241,6 +243,7 @@ export function useSimulationEngine({
 
   // Disparo manual de Retaliação das Varas de Deus (Project Thor)
   const triggerManualKineticStrike = useCallback(() => {
+    setIsRunning(true);
     setSatelliteDefenseState((prev) => {
       const triggered = triggerKineticBombardment(
         prev,
@@ -312,8 +315,10 @@ export function useSimulationEngine({
           phase: 'destruido',
           midAirDestroyed: true,
         };
-        setCurrentTelemetry(interceptedTel);
-        setTelemetryHistory((prev) => [...prev, interceptedTel]);
+        const validIntercepted = validateTelemetryPoint(interceptedTel);
+        const safeTel = validIntercepted.success ? validIntercepted.value : interceptedTel;
+        setCurrentTelemetry(safeTel);
+        setTelemetryHistory((prev) => appendBoundedRingBuffer(prev, safeTel));
 
         // Dispara retaliação cinética de todos os satélites Thor (Varas de Deus)
         const retaliatedSat = triggerKineticBombardment(
@@ -334,10 +339,13 @@ export function useSimulationEngine({
         return;
       }
 
+      const validResult = validateTelemetryPoint(telemetry);
+      const safeTelemetry = validResult.success ? validResult.value : telemetry;
+
       setCurrentState(nextState);
       currentStateRef.current = nextState;
-      setCurrentTelemetry(telemetry);
-      setTelemetryHistory((prev) => [...prev, telemetry]);
+      setCurrentTelemetry(safeTelemetry);
+      setTelemetryHistory((prev) => appendBoundedRingBuffer(prev, safeTelemetry));
 
       if (nextState.phase === 'impactado') {
         const { summary: completedSummary } = runFullSimulation(
@@ -495,7 +503,17 @@ export function useSimulationEngine({
         setCurrentState(st);
         if (lastTel) setCurrentTelemetry(lastTel);
         if (newPoints.length > 0) {
-          setTelemetryHistory((prev) => [...prev, ...newPoints]);
+          const safePoints = newPoints.map((pt) => {
+            const v = validateTelemetryPoint(pt);
+            return v.success ? v.value : pt;
+          });
+          setTelemetryHistory((prev) => {
+            let updated = prev;
+            for (const p of safePoints) {
+              updated = appendBoundedRingBuffer(updated, p);
+            }
+            return updated;
+          });
         }
 
         // Se o míssil terminou e todas as Varas de Deus já impactaram, finaliza a simulação

@@ -22,6 +22,7 @@ import {
 } from '../types/physics';
 import { CONSTANTS } from './constants';
 import { getAtmosphericState, calculateDynamicCd, calculateDragForce } from './atmosphere';
+import { appendBoundedRingBuffer, sanitizeKineticRod } from './systemSafety';
 
 /**
  * Cria a constelação orbital estratégica de Satélites Thor ("Varas de Deus")
@@ -301,13 +302,13 @@ export function stepSatelliteDefense(
         impactTntEquivalentTons: tntEquivalentTons,
         craterDiameterM,
         blastRadiusKm,
-        history: [...rod.history, { x: newX, y: 0, z: newZ, time: simTime }],
+        history: appendBoundedRingBuffer(rod.history, { x: newX, y: 0, z: newZ, time: simTime }, 1000),
       };
     } else if (newY < 70000) {
       newStatus = 'reentering';
     }
 
-    return {
+    const updatedRod: KineticRod = {
       ...rod,
       x: newX,
       y: newY,
@@ -318,8 +319,10 @@ export function stepSatelliteDefense(
       speed: newSpeed,
       mach,
       status: newStatus,
-      history: [...rod.history, { x: newX, y: newY, z: newZ, time: simTime }],
+      history: appendBoundedRingBuffer(rod.history, { x: newX, y: newY, z: newZ, time: simTime }, 1000),
     };
+
+    return sanitizeKineticRod(updatedRod);
   });
 
   // Atualiza status dos satélites Thor

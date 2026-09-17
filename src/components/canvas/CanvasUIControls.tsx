@@ -55,70 +55,70 @@ export const CanvasUIControls: React.FC<CanvasUIControlsProps> = ({
   return (
     <>
       {/* Barra de Seleção de Modos de Visualização (Topo Esquerdo) */}
-      <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 p-1 bg-[#121215]/95 backdrop-blur border border-[#27272a] rounded-lg shadow-lg">
+      <div className="absolute top-4 left-4 flex flex-wrap items-center gap-2 p-1.5 bg-[#121215]/95 backdrop-blur border border-[#27272a] rounded-lg shadow-lg">
         <button
           id="btn-view-25d"
           onClick={() => onViewModeChange('view25d')}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono font-medium rounded transition-colors ${
+          className={`flex items-center gap-2 px-3 py-2 text-sm font-mono font-medium rounded transition-colors ${
             viewMode === 'view25d'
               ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow'
               : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#18181c]'
           }`}
           title="Visão 2.5D Tática com Relevo Realista, Interceptor e Varas de Deus"
         >
-          <Box className="w-3.5 h-3.5 text-amber-400" />
+          <Box className="w-4 h-4 text-amber-400" />
           <span className="font-bold">Visão 2.5D com Relevo</span>
         </button>
 
         <button
           id="btn-view-orbital"
           onClick={() => onViewModeChange('orbital')}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono font-medium rounded transition-colors ${
+          className={`flex items-center gap-2 px-3 py-2 text-sm font-mono font-medium rounded transition-colors ${
             viewMode === 'orbital'
               ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow'
               : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#18181c]'
           }`}
           title="Visão Esférica Global com Continentes Fictícios"
         >
-          <Globe className="w-3.5 h-3.5" />
+          <Globe className="w-4 h-4" />
           <span>Esfera Planetária</span>
         </button>
 
         <button
           id="btn-view-profile"
           onClick={() => onViewModeChange('profile')}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono font-medium rounded transition-colors ${
+          className={`flex items-center gap-2 px-3 py-2 text-sm font-mono font-medium rounded transition-colors ${
             viewMode === 'profile'
               ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow'
               : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#18181c]'
           }`}
           title="Corte Transversal Altitude vs Alcance com Relevo Topográfico"
         >
-          <Layers className="w-3.5 h-3.5" />
+          <Layers className="w-4 h-4" />
           <span>Perfil Alt vs Alcance</span>
         </button>
 
         <button
           id="btn-view-radar"
           onClick={() => onViewModeChange('radar')}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono font-medium rounded transition-colors ${
+          className={`flex items-center gap-2 px-3 py-2 text-sm font-mono font-medium rounded transition-colors ${
             viewMode === 'radar'
               ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow'
               : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#18181c]'
           }`}
           title="Visão Superior Top-Down com Relevo e Dispersão"
         >
-          <Crosshair className="w-3.5 h-3.5" />
+          <Crosshair className="w-4 h-4" />
           <span>Radar & Dispersão</span>
         </button>
       </div>
 
       {/* Controles de Defesa e Câmera (Topo Direito) */}
-      <div className="absolute top-3 right-3 flex flex-wrap items-center gap-1.5 p-1 bg-[#121215]/95 backdrop-blur border border-[#27272a] rounded-lg shadow-lg">
+      <div className="absolute top-4 right-4 flex flex-wrap items-center gap-2 p-1.5 bg-[#121215]/95 backdrop-blur border border-[#27272a] rounded-lg shadow-lg">
         <button
           id="btn-toggle-auto-engage"
           onClick={onToggleAutoEngage}
-          className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-mono rounded transition-colors ${
+          className={`flex items-center gap-2 px-3 py-2 text-sm font-mono rounded transition-colors ${
             interceptorState.battery.autoEngage
               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
               : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700'
@@ -126,12 +126,12 @@ export const CanvasUIControls: React.FC<CanvasUIControlsProps> = ({
           title="Alternar Engajamento Automático da Defesa da República Territorial"
         >
           {interceptorState.battery.autoEngage ? (
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
           ) : (
-            <Shield className="w-3.5 h-3.5 text-zinc-400" />
+            <Shield className="w-4 h-4 text-zinc-400" />
           )}
           <span className="hidden sm:inline">
-            {interceptorState.battery.autoEngage ? 'Auto-Defesa República' : 'Defesa Manual'}
+            {interceptorState.battery.autoEngage ? 'Auto-Defesa' : 'Defesa Manual'}
           </span>
         </button>
 
@@ -139,10 +139,10 @@ export const CanvasUIControls: React.FC<CanvasUIControlsProps> = ({
           <button
             id="btn-manual-launch-interceptor"
             onClick={onManualLaunchInterceptor}
-            className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-black font-mono font-bold text-xs rounded transition-colors shadow"
+            className="flex items-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-black font-mono font-bold text-sm rounded transition-colors shadow"
             title="Lançar Interceptor da República Territorial Imediatamente"
           >
-            <Target className="w-3.5 h-3.5 fill-current" />
+            <Target className="w-4 h-4 fill-current" />
             <span>Disparar ABM</span>
           </button>
         )}
