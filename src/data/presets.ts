@@ -3,9 +3,9 @@
  * Implementa todos os casos de estudo didáticos pedidos com parâmetros físicos reais em terras fictícias.
  */
 
-import { PresetScenario, PlanetaryEnvironment } from '../types/physics';
+import { PresetScenario, PlanetaryEnvironment } from '../core/types/physics';
 import { FICTIONAL_LOCATIONS } from './fictionalGeography';
-import { CONSTANTS } from '../physics/constants';
+import { CONSTANTS } from '../core/physics/constants';
 
 export const STANDARD_EARTH_ENVIRONMENT: PlanetaryEnvironment = {
   name: 'Planeta Gauss-9 (Padrão Terrestre)',

@@ -3,7 +3,7 @@
  * Todas as entidades, continentes e zonas de testes são 100% fictícios para fins didáticos.
  */
 
-import { FictionalLocation } from '../types/physics';
+import { FictionalLocation } from '../core/types/physics';
 
 export const FICTIONAL_LOCATIONS: Record<string, FictionalLocation> = {
   LAUNCH_COMPLEX_ALPHA: {
